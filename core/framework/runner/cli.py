@@ -461,7 +461,42 @@ def _prompt_before_start(agent_path: str, runner, model: str | None = None):
             return None
 
 
+def _load_and_validate_agent(agent_path: str):
+   
+    from framework.credentials.models import CredentialError
+    from framework.runner import AgentRunner
+
+    try:
+        runner = AgentRunner.load(agent_path)
+    except CredentialError as e:
+        print(f"\n{e}", file=sys.stderr)
+        return None, 1
+    except FileNotFoundError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return None, 1
+
+    validation = runner.validate()
+    return runner, validation
+
+
 def cmd_run(args: argparse.Namespace) -> int:
+    runner, validation = _load_and_validate_agent(args.agent_path)
+if runner is None:
+    return validation  # error code 1
+
+if not validation.valid:
+    print("✗ Agent has errors:")
+    for error in validation.errors:
+        print(f"  ERROR: {error}")
+
+    if validation.warnings:
+        print("\nWarnings:")
+        for warning in validation.warnings:
+            print(f"  WARNING: {warning}")
+
+    runner.cleanup()
+    return 1
+    
     """Run an exported agent."""
     import logging
 
@@ -503,7 +538,6 @@ def cmd_run(args: argparse.Namespace) -> int:
                 # AgentRunner handles credential setup interactively when stdin is a TTY.
                 try:
                     runner = AgentRunner.load(
-                        args.agent_path,
                         model=args.model,
                     )
                 except CredentialError as e:
@@ -563,8 +597,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         # AgentRunner handles credential setup interactively when stdin is a TTY.
         try:
             runner = AgentRunner.load(
-                args.agent_path,
-                model=args.model,
+                model=args.model
             )
         except CredentialError as e:
             print(f"\n{e}", file=sys.stderr)
@@ -764,13 +797,35 @@ def cmd_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_and_validate_agent(agent_path: str):
+    
+    from framework.credentials.models import CredentialError
+    from framework.runner import AgentRunner
+
+    try:
+        runner = AgentRunner.load(agent_path)
+    except CredentialError as e:
+        print(f"\n{e}", file=sys.stderr)
+        return None, 1
+    except FileNotFoundError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return None, 1
+
+    validation = runner.validate()
+    return runner, validation
+
+
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     """Validate an exported agent."""
     from framework.credentials.models import CredentialError
     from framework.runner import AgentRunner
 
     try:
-        runner = AgentRunner.load(args.agent_path)
+        runner, validation = _load_and_validate_agent(args.agent_path)
+if runner is None:
+    return validation  # This is the error code (1)
     except CredentialError as e:
         print(f"\n{e}", file=sys.stderr)
         return 1
@@ -778,7 +833,6 @@ def cmd_validate(args: argparse.Namespace) -> int:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
-    validation = runner.validate()
 
     if validation.valid:
         print("✓ Agent is valid")
